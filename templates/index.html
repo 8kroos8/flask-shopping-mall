@@ -1,0 +1,191 @@
+{# index.html — 首页模板 ==============================================
+  功能: 商品展示首页 (精选推荐 / 新品上市 / 热销排行 / 猜你喜欢)
+  路由: GET /  (views/home.py → index())
+  继承: {% extends "layout.html" %}
+  关联: recommender.py (recommend_for_user), views/home.py
+#}
+{% extends "layout.html" %}
+{% block title %}雅居家居 - 品质家具商城{% endblock %}
+
+{% block content %}
+<header class="masthead" style="background: linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5)), url('https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=1200&q=80') center/cover no-repeat;">
+    <div class="container text-center text-white" style="padding: 120px 0 60px;">
+        <h1 class="display-4 font-weight-bold">雅居家居</h1>
+        <p class="lead mb-4">品质家具，用心选择每一件</p>
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <div class="input-group input-group-lg">
+                    <input type="text" id="searchInput" class="form-control" placeholder="搜索家具名称、品牌、材质...">
+                    <div class="input-group-append">
+                        <button class="btn btn-warning" id="searchBtn"><i class="fas fa-search"></i> 搜索</button>
+                    </div>
+                </div>
+                <div id="searchResults" class="list-group mt-2" style="display:none; position:absolute; z-index:999; width:100%;"></div>
+            </div>
+        </div>
+    </div>
+</header>
+
+<div class="container" style="margin-top: 50px;">
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center">
+                <span style="color:#2980b9;">商品总数: <strong style="color:#e74c3c;">{{ total_count }}</strong> 件</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-5">
+        <div class="col-12">
+            <h3 class="section-title">热门分类</h3>
+            <p class="text-muted">探索我们的家具世界</p>
+        </div>
+        {% set cat_icons = {'沙发': 'fa-couch', '床': 'fa-bed', '餐桌': 'fa-utensils', '书桌': 'fa-desktop', '椅子': 'fa-chair', '柜子': 'fa-archive', '灯具': 'fa-lightbulb', '装饰': 'fa-paint-brush'} %}
+        {% for cat in categories %}
+        <div class="col-6 col-md-3 mb-3">
+            <a href="/category/{{ cat }}" class="category-card text-center">
+                <div class="category-icon">
+                    <i class="fas {{ cat_icons.get(cat, 'fa-box') }} fa-2x"></i>
+                </div>
+                <h6 class="mt-2">{{ cat }}</h6>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if featured_products %}
+    <div class="row mb-5">
+        <div class="col-12">
+            <h3 class="section-title">精选推荐</h3>
+            <p class="text-muted">我们为你精选的品质好物</p>
+        </div>
+        {% for product in featured_products %}
+        <div class="col-6 col-md-3 mb-4">
+            <div class="product-card">
+                <a href="/product/{{ product.id }}">
+                    <div class="product-img">
+                        <span class="product-category-badge">{{ product.category }}</span>
+                        <img src="/static/img/{{ product.image }}" alt="{{ product.name }}" class="product-thumb-img">
+                    </div>
+                </a>
+                <div class="product-info">
+                    <h6 class="product-name"><a href="/product/{{ product.id }}">{{ product.name }}</a></h6>
+                    <p class="product-brand text-muted">{{ product.brand }}</p>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="product-price">¥{{ product.price }}</span>
+                        {% if product.original_price > product.price %}
+                        <span class="product-original-price">¥{{ product.original_price }}</span>
+                        {% endif %}
+                    </div>
+                    {% if product.rating %}
+                    <div class="text-warning small">
+                        {% for i in range(product.rating|int) %}<i class="fas fa-star"></i>{% endfor %}
+                        {% if product.rating % 1 >= 0.5 %}<i class="fas fa-star-half-alt"></i>{% endif %}
+                        <span class="text-muted ml-1">{{ product.rating }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if new_products %}
+    <div class="row mb-5">
+        <div class="col-12">
+            <h3 class="section-title">新品上市</h3>
+            <p class="text-muted">最新潮流家具单品</p>
+        </div>
+        {% for product in new_products %}
+        <div class="col-6 col-md-3 mb-4">
+            <div class="product-card">
+                <a href="/product/{{ product.id }}">
+                    <div class="product-img">
+                        <span class="badge badge-success product-new-badge">NEW</span>
+                        <img src="/static/img/{{ product.image }}" alt="{{ product.name }}" class="product-thumb-img">
+                    </div>
+                </a>
+                <div class="product-info">
+                    <h6 class="product-name"><a href="/product/{{ product.id }}">{{ product.name }}</a></h6>
+                    <p class="product-brand text-muted">{{ product.brand }}</p>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="product-price">¥{{ product.price }}</span>
+                        {% if product.original_price > product.price %}
+                        <span class="product-original-price">¥{{ product.original_price }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if hot_products %}
+    <div class="row mb-5">
+        <div class="col-12">
+            <h3 class="section-title">热销排行</h3>
+            <p class="text-muted">大家都在买的热门家具</p>
+        </div>
+        {% for product in hot_products %}
+        <div class="col-6 col-md-3 mb-4">
+            <div class="product-card">
+                <a href="/product/{{ product.id }}">
+                    <div class="product-img">
+                        <span class="badge badge-danger product-new-badge">热卖</span>
+                        <img src="/static/img/{{ product.image }}" alt="{{ product.name }}" class="product-thumb-img">
+                    </div>
+                </a>
+                <div class="product-info">
+                    <h6 class="product-name"><a href="/product/{{ product.id }}">{{ product.name }}</a></h6>
+                    <p class="product-brand text-muted">{{ product.brand }} · 已售{{ product.sales_count }}</p>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="product-price">¥{{ product.price }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if for_you %}
+    <div class="row mb-5">
+        <div class="col-12">
+            <h3 class="section-title">猜你喜欢</h3>
+            <p class="text-muted">根据你的喜好为你推荐</p>
+        </div>
+        {% for product in for_you %}
+        <div class="col-6 col-md-3 mb-4">
+            <div class="product-card">
+                <a href="/product/{{ product.id }}">
+                    <div class="product-img">
+                        <span class="badge badge-info product-new-badge">为你推荐</span>
+                        <img src="/static/img/{{ product.image }}" alt="{{ product.name }}" class="product-thumb-img">
+                    </div>
+                </a>
+                <div class="product-info">
+                    <h6 class="product-name"><a href="/product/{{ product.id }}">{{ product.name }}</a></h6>
+                    <p class="product-brand text-muted">{{ product.brand }} · {{ product.style }}风格</p>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="product-price">¥{{ product.price }}</span>
+                        {% if product.original_price > product.price %}
+                        <span class="product-original-price">¥{{ product.original_price }}</span>
+                        {% endif %}
+                    </div>
+                    {% if product.rating %}
+                    <div class="text-warning small">
+                        {% for i in range(product.rating|int) %}<i class="fas fa-star"></i>{% endfor %}
+                        {% if product.rating % 1 >= 0.5 %}<i class="fas fa-star-half-alt"></i>{% endif %}
+                        <span class="text-muted ml-1">{{ product.rating }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,116 @@
+{# list.html — 商品列表与分类页模板 ======================================
+  功能: 商品浏览 (分类筛选 / 品牌 / 价格 / 排序 / 分页)
+  路由: GET /products, GET /category/<name>  (views/home.py)
+  继承: {% extends "layout.html" %}
+  关联: views/home.py
+#}
+{% extends "layout.html" %}
+{% block title %}
+{% if current_category %}{{ current_category }} - 雅居家居
+{% else %}全部商品 - 雅居家居{% endif %}
+{% endblock %}
+
+{% block content %}
+<header class="masthead" style="background: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url('https://images.unsplash.com/photo-1493663284031-b7e3aefcae8e?w=1200&q=80') center/cover no-repeat;">
+    <div class="container text-center text-white" style="padding: 60px 0 30px;">
+        <h2>{% if current_category %}{{ current_category }}{% else %}全部商品{% endif %}</h2>
+    </div>
+</header>
+
+<div class="container" style="margin-top: 30px;">
+    <form method="GET" action="/products" class="filter-bar mb-4" id="filterForm">
+        <div class="row">
+            <div class="col-md-3 mb-2">
+                <select name="category" class="form-control" onchange="document.getElementById('filterForm').submit()">
+                    <option value="">全部分类</option>
+                    {% for c in categories %}
+                    <option value="{{ c }}" {% if current_category==c %}selected{% endif %}>{{ c }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3 mb-2">
+                <select name="sort" class="form-control" onchange="document.getElementById('filterForm').submit()">
+                    <option value="default" {% if current_sort=='default' %}selected{% endif %}>默认排序</option>
+                    <option value="price_asc" {% if current_sort=='price_asc' %}selected{% endif %}>价格从低到高</option>
+                    <option value="price_desc" {% if current_sort=='price_desc' %}selected{% endif %}>价格从高到低</option>
+                    <option value="sales" {% if current_sort=='sales' %}selected{% endif %}>销量优先</option>
+                    <option value="newest" {% if current_sort=='newest' %}selected{% endif %}>最新上架</option>
+                </select>
+            </div>
+            <div class="col-md-2 mb-2">
+                <input type="number" name="min_price" class="form-control" placeholder="最低价" value="{{ min_price or '' }}">
+            </div>
+            <div class="col-md-2 mb-2">
+                <input type="number" name="max_price" class="form-control" placeholder="最高价" value="{{ max_price or '' }}">
+            </div>
+            <div class="col-md-2 mb-2">
+                <button type="submit" class="btn btn-primary btn-block">筛选</button>
+            </div>
+        </div>
+    </form>
+
+    {% if products %}
+    <div class="row">
+        {% for product in products %}
+        <div class="col-6 col-md-3 mb-4">
+            <div class="product-card">
+                <a href="/product/{{ product.id }}">
+                    <div class="product-img">
+                        {% if product.is_new %}<span class="badge badge-success product-new-badge">NEW</span>{% endif %}
+                        <img src="/static/img/{{ product.image }}" alt="{{ product.name }}" class="product-thumb-img">
+                    </div>
+                </a>
+                <div class="product-info">
+                    <h6 class="product-name"><a href="/product/{{ product.id }}">{{ product.name }}</a></h6>
+                    <p class="product-brand text-muted">{{ product.brand }} · {{ product.category }}</p>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="product-price">¥{{ product.price }}</span>
+                        {% if product.original_price and product.original_price > product.price %}
+                        <span class="product-original-price">¥{{ product.original_price }}</span>
+                        {% endif %}
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary btn-block mt-2 add-to-cart-btn"
+                            data-product-id="{{ product.id }}">
+                        <i class="fas fa-cart-plus"></i> 加入购物车
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if pagination.pages > 1 %}
+    <nav class="mt-4">
+        <ul class="pagination justify-content-center">
+            {% if pagination.has_prev %}
+            <li class="page-item">
+                <a class="page-link" href="{{ url_for('index_page.product_list', page=pagination.prev_num, category=current_category, sort=current_sort, min_price=min_price, max_price=max_price) }}">上一页</a>
+            </li>
+            {% endif %}
+            {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+                {% if p %}
+                <li class="page-item {% if p == pagination.page %}active{% endif %}">
+                    <a class="page-link" href="{{ url_for('index_page.product_list', page=p, category=current_category, sort=current_sort, min_price=min_price, max_price=max_price) }}">{{ p }}</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">...</span></li>
+                {% endif %}
+            {% endfor %}
+            {% if pagination.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="{{ url_for('index_page.product_list', page=pagination.next_num, category=current_category, sort=current_sort, min_price=min_price, max_price=max_price) }}">下一页</a>
+            </li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+
+    {% else %}
+    <div class="text-center py-5">
+        <i class="fas fa-box-open fa-3x text-muted"></i>
+        <h4 class="mt-3 text-muted">暂无商品</h4>
+        <a href="/products" class="btn btn-primary mt-2">查看全部商品</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

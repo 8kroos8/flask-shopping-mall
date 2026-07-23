@@ -1,0 +1,212 @@
+{# admin_users.html — 用户管理页模板 ==========================================
+  功能: 管理员用户 CRUD (列表 / 创建 / 编辑 / 删除)
+  路由: GET /dashboard/users  (views/dashboard.py → users_page())
+  依赖: main.js 中的 AJAX CRUD 逻辑
+  继承: {% extends "layout.html" %}
+  关联: views/dashboard.py (全部 /api/users/* 路由)
+#}
+{% extends "layout.html" %}
+{% block title %}用户管理 - 雅居家居后台{% endblock %}
+
+{% block extra_css %}
+<style>
+    .admin-page { margin-top: 80px; padding: 20px 0; }
+    .admin-table { background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+    .admin-table th { background: #f8f9fa; border-top: none; font-size: 13px; color: #666; }
+    .admin-table td { vertical-align: middle; font-size: 14px; }
+    .admin-nav { margin-bottom: 20px; display: flex; gap: 10px; }
+    .admin-nav a { color: #666; padding: 6px 16px; border-radius: 6px; background: #f8f9fa;
+                   border: 1px solid #ddd; font-size: 13px; }
+    .admin-nav a:hover { background: #eee; text-decoration: none; }
+    .admin-nav a.active { background: #e67e22; border-color: #e67e22; color: #fff; }
+    .admin-nav a.logout-btn { background: #c0392b; border-color: #c0392b; color: #fff; margin-left: auto; }
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .section-header h4 { margin: 0; }
+    .modal-backdrop { z-index: 1040; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container admin-page">
+    <div class="admin-nav">
+        <a href="/dashboard">仪表盘</a>
+        <a href="/dashboard/users" class="active">用户管理</a>
+        <a href="/dashboard/products">商品管理</a>
+        <a href="/dashboard/orders">订单管理</a>
+        <a href="/dashboard/logout" class="logout-btn">退出后台</a>
+    </div>
+
+    <div class="section-header">
+        <h4><i class="fas fa-users-cog"></i> 用户管理</h4>
+        <button class="btn btn-sm btn-primary" onclick="openCreateModal()">
+            <i class="fas fa-plus"></i> 新增用户
+        </button>
+    </div>
+
+    <div class="admin-table table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th><th>用户名</th><th>邮箱</th><th>电话</th><th>地址</th><th>注册时间</th><th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="userTableBody">
+                <tr><td colspan="7" class="text-center text-muted">加载中...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 编辑弹窗 -->
+<div class="modal fade" id="userModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="userModalTitle">用户信息</h5>
+                <button type="button" class="close" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editUserId">
+                <div class="form-group">
+                    <label>用户名 <span class="text-danger">*</span></label>
+                    <input type="text" id="editName" class="form-control" placeholder="2-15位">
+                </div>
+                <div class="form-group">
+                    <label>密码 <span class="text-danger" id="pwdStar">*</span></label>
+                    <input type="password" id="editPassword" class="form-control" placeholder="至少6位（留空则不修改）">
+                </div>
+                <div class="form-group">
+                    <label>邮箱</label>
+                    <input type="email" id="editEmail" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>电话</label>
+                    <input type="text" id="editPhone" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>地址</label>
+                    <input type="text" id="editAddress" class="form-control">
+                </div>
+                <div id="userFormMsg" class="alert alert-danger" style="display:none;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="saveUserBtn" onclick="saveUser()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 删除确认 -->
+<div class="modal fade" id="deleteConfirm" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">确认删除</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+            <div class="modal-body">
+                <p>确定要删除用户 <strong id="deleteUserName"></strong> 吗？此操作不可恢复。</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-danger" id="confirmDeleteBtn">确认删除</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var currentMode = 'create';
+
+function loadUsers(){
+    $.get('/dashboard/api/users', function(res){
+        if(res.code !== 1) return;
+        var rows = res.data.map(function(u){
+            return '<tr>' +
+                '<td>'+u.id+'</td><td>'+u.name+'</td><td>'+u.email+'</td><td>'+u.phone+'</td>' +
+                '<td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+(u.address||'-')+'</td>' +
+                '<td>'+u.created_at+'</td>' +
+                '<td>' +
+                    '<button class="btn btn-sm btn-outline-primary mr-1" onclick="openEditModal('+u.id+',\''+u.name+'\',\''+u.email+'\',\''+u.phone+'\',\''+u.address+'\')"><i class="fas fa-edit"></i></button>' +
+                    '<button class="btn btn-sm btn-outline-danger" onclick="openDeleteConfirm('+u.id+',\''+u.name+'\')"><i class="fas fa-trash"></i></button>' +
+                '</td></tr>';
+        });
+        $('#userTableBody').html(rows.join('') || '<tr><td colspan="7" class="text-center text-muted">暂无用户数据</td></tr>');
+    });
+}
+
+function openCreateModal(){
+    currentMode = 'create';
+    $('#userModalTitle').text('新增用户');
+    $('#editUserId').val('');
+    $('#editName').val('').prop('readonly', false);
+    $('#editPassword').val('').attr('placeholder', '至少6位');
+    $('#pwdStar').show();
+    $('#editEmail').val('').attr('placeholder', '选填');
+    $('#editPhone').val('');
+    $('#editAddress').val('');
+    $('#userFormMsg').hide();
+    $('#userModal').modal('show');
+}
+
+function openEditModal(id, name, email, phone, address){
+    currentMode = 'edit';
+    $('#userModalTitle').text('编辑用户');
+    $('#editUserId').val(id);
+    $('#editName').val(name).prop('readonly', false);
+    $('#editPassword').val('').attr('placeholder', '留空则不修改');
+    $('#pwdStar').hide();
+    $('#editEmail').val(email).attr('placeholder', '选填');
+    $('#editPhone').val(phone);
+    $('#editAddress').val(address);
+    $('#userFormMsg').hide();
+    $('#userModal').modal('show');
+}
+
+function saveUser(){
+    var id = $('#editUserId').val();
+    var data = {
+        name: $('#editName').val().trim(),
+        password: $('#editPassword').val().trim(),
+        email: $('#editEmail').val().trim(),
+        phone: $('#editPhone').val().trim(),
+        address: $('#editAddress').val().trim()
+    };
+
+    if(currentMode === 'create'){
+        if(!data.name){ showMsg('请输入用户名'); return; }
+        if(!data.password){ showMsg('请输入密码'); return; }
+        $.post('/dashboard/api/users/create', data, function(res){
+            if(res.code === 1){ $('#userModal').modal('hide'); loadUsers(); }
+            else showMsg(res.msg);
+        }, 'json');
+    } else {
+        $.ajax({
+            url: '/dashboard/api/users/' + id, type: 'PUT', data: data,
+            success: function(res){
+                if(res.code === 1){ $('#userModal').modal('hide'); loadUsers(); }
+                else showMsg(res.msg);
+            }
+        });
+    }
+}
+
+function openDeleteConfirm(id, name){
+    $('#deleteUserName').text(name);
+    $('#confirmDeleteBtn').off('click').on('click', function(){
+        $.ajax({ url: '/dashboard/api/users/' + id, type: 'DELETE',
+            success: function(res){
+                if(res.code === 1){ $('#deleteConfirm').modal('hide'); loadUsers(); }
+            }
+        });
+    });
+    $('#deleteConfirm').modal('show');
+}
+
+function showMsg(msg){
+    $('#userFormMsg').text(msg).show();
+}
+
+$(function(){ loadUsers(); });
+</script>
+{% endblock %}

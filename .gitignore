@@ -1,0 +1,33 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 虚拟环境
+.venv/
+venv/
+env/
+flask_env/
+
+# 测试与工具缓存
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 本地配置和密钥
+.env
+.env.*
+!.env.example
+
+# 本地数据库、日志和临时文件
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+
+# 编辑器和操作系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

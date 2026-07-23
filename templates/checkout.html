@@ -1,0 +1,115 @@
+{# checkout.html — 结算页模板 ===========================================
+  功能: 订单确认 (购物车摘要 / 收货地址 / 创建订单)
+  路由: GET /checkout  (views/cart.py → checkout())
+  继承: {% extends "layout.html" %}
+  关联: views/cart.py
+#}
+{% extends "layout.html" %}
+{% block title %}结算 - 雅居家居{% endblock %}
+
+{% block content %}
+<div class="container" style="margin-top: 100px; margin-bottom: 50px;">
+    <h2 class="mb-4"><i class="fas fa-credit-card"></i> 确认订单</h2>
+
+    <div class="row">
+        <div class="col-md-8">
+            <div class="card mb-4">
+                <div class="card-header"><h5 class="mb-0">收货信息</h5></div>
+                <div class="card-body">
+                    <form id="checkoutForm">
+                        <div class="form-group">
+                            <label>收货人姓名 *</label>
+                            <input type="text" name="receiver_name" class="form-control" required
+                                   value="{{ user.name }}">
+                        </div>
+                        <div class="form-group">
+                            <label>联系电话 *</label>
+                            <input type="text" name="receiver_phone" class="form-control" required
+                                   value="{{ user.phone or '' }}" placeholder="请输入手机号">
+                        </div>
+                        <div class="form-group">
+                            <label>收货地址 *</label>
+                            <textarea name="receiver_address" class="form-control" rows="2" required
+                                      placeholder="省/市/区/详细地址">{{ user.address or '' }}</textarea>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header"><h5 class="mb-0">商品清单</h5></div>
+                <div class="card-body">
+                    {% for item in cart_items %}
+                    <div class="d-flex justify-content-between align-items-center mb-3 pb-3 border-bottom">
+                        <div class="d-flex align-items-center">
+                            <div style="width:60px;height:45px;background:#f8f9fa;display:flex;align-items:center;justify-content:center;margin-right:12px;border-radius:4px;">
+                                <i class="fas fa-couch text-muted"></i>
+                            </div>
+                            <div>
+                                <strong>{{ item.product.name }}</strong>
+                                <p class="text-muted mb-0 small">{{ item.product.brand }}</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span>¥{{ item.product.price }} × {{ item.quantity }}</span>
+                            <br><strong>¥{{ (item.product.price * item.quantity)|round(2) }}</strong>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body">
+                    <h5>订单汇总</h5>
+                    <hr>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>商品数量：</span>
+                        <span>{{ cart_items|length }} 件</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-3">
+                        <span>应付总额：</span>
+                        <span id="checkoutTotal" class="font-weight-bold" style="font-size:24px; color:#e74c3c;">
+                            ¥{{ total_price|round(2) }}
+                        </span>
+                    </div>
+                    <button id="submitOrderBtn" class="btn btn-warning btn-block btn-lg">
+                        <i class="fas fa-check"></i> 提交订单
+                    </button>
+                    <a href="/cart" class="btn btn-outline-secondary btn-block mt-2">返回购物车</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$('#submitOrderBtn').click(function() {
+    var btn = $(this);
+    btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> 提交中...');
+
+    $.ajax({
+        url: '/order/create',
+        type: 'POST',
+        data: $('#checkoutForm').serialize(),
+        success: function(res) {
+            if (res.code === 1) {
+                alert('下单成功！等待管理员审批。');
+                window.location.href = '/orders';
+            } else {
+                alert(res.msg);
+                btn.prop('disabled', false).html('<i class="fas fa-check"></i> 提交订单');
+            }
+        },
+        error: function() {
+            alert('网络错误，请重试');
+            btn.prop('disabled', false).html('<i class="fas fa-check"></i> 提交订单');
+        }
+    });
+});
+</script>
+{% endblock %}

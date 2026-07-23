@@ -1,0 +1,258 @@
+{# dashboard.html — 仪表盘模板 ===============================================
+  功能: 后台数据可视化 (5 KPI + 6 ECharts 图表 + AI 洞察建议)
+  路由: GET /dashboard  (views/dashboard.py → index())
+  依赖: ECharts 5.5.0 (CDN)
+  继承: {% extends "layout.html" %}
+  关联: insights.py, views/dashboard.py
+#}
+{% extends "layout.html" %}
+{% block title %}数据可视化面板 - 雅居家居{% endblock %}
+
+{% block extra_css %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+    .dashboard { padding: 20px 0; }
+    .kpi-row { display: flex; gap: 16px; margin-bottom: 24px; }
+    .kpi-card { flex: 1; background: linear-gradient(135deg, #1a2a3a, #1e3044); border-radius: 10px;
+                padding: 18px 16px; text-align: center; border: 1px solid #2a3f55; }
+    .kpi-card .num { font-size: 30px; font-weight: 700; }
+    .kpi-card .txt { font-size: 13px; color: #7f8c8d; margin-top: 4px; }
+    .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .chart-panel { background: #14222e; border-radius: 12px; padding: 16px; border: 1px solid #1e3044; }
+    .chart-panel .panel-title { color: #bdc3c7; font-size: 14px; font-weight: 600; padding: 0 0 8px 8px;
+                                border-bottom: 1px solid #1e3044; margin-bottom: 8px; }
+    .chart-box { width: 100%; height: 350px; }
+    .admin-nav { margin-bottom: 20px; display: flex; gap: 10px; }
+    .admin-nav a { color: #bdc3c7; padding: 6px 16px; border-radius: 6px; background: #1a2a3a;
+                   border: 1px solid #2a3f55; font-size: 13px; }
+    .admin-nav a:hover { background: #2a3f55; color: #fff; text-decoration: none; }
+    .admin-nav a.active { background: #e67e22; border-color: #e67e22; color: #fff; }
+    .admin-nav a.logout-btn { background: #c0392b; border-color: #c0392b; color: #fff; margin-left: auto; }
+    .insight-panel { background: #14222e; border-radius: 12px; padding: 20px; border: 1px solid #1e3044;
+                      margin-top: 16px; }
+    .insight-item { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0;
+                    border-bottom: 1px solid #1e3044; }
+    .insight-item:last-child { border-bottom: none; }
+    .insight-item .insight-icon { font-size: 18px; width: 28px; text-align: center; flex-shrink: 0; }
+    .insight-item .insight-text { color: #bdc3c7; font-size: 13px; line-height: 1.6; }
+    .insight-item.warning .insight-icon { color: #f39c12; }
+    .insight-item.danger .insight-icon { color: #e74c3c; }
+    .insight-item.success .insight-icon { color: #2ecc71; }
+    .insight-item.info .insight-icon { color: #3498db; }
+    .insight-empty { text-align: center; color: #7f8c8d; padding: 20px; font-size: 14px; }
+    @media (max-width: 768px) {
+        .chart-grid { grid-template-columns: 1fr; }
+        .kpi-row { flex-wrap: wrap; }
+        .kpi-card { min-width: 45%; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container dashboard" style="margin-top: 80px;">
+    <div class="admin-nav">
+        <a href="/dashboard" class="active">仪表盘</a>
+        <a href="/dashboard/users">用户管理</a>
+        <a href="/dashboard/products">商品管理</a>
+        <a href="/dashboard/orders">订单管理</a>
+        <a href="/dashboard/logout" class="logout-btn">退出后台</a>
+    </div>
+
+    <h2 class="mb-3"><i class="fas fa-chart-pie"></i> 数据可视化面板</h2>
+    <p class="text-muted mb-4">商品 · 用户 · 订单 · 营收  实时分析</p>
+
+    <div class="kpi-row">
+        <div class="kpi-card"><div class="num" style="color:#3498db;">{{ total_products }}</div><div class="txt">商品总数</div></div>
+        <div class="kpi-card"><div class="num" style="color:#2ecc71;">{{ total_users }}</div><div class="txt">注册用户</div></div>
+        <div class="kpi-card"><div class="num" style="color:#f39c12;">{{ total_orders }}</div><div class="txt">订单总数</div></div>
+        <div class="kpi-card"><div class="num" style="color:#e67e22;">{{ pending_count }}</div><div class="txt">待审批</div></div>
+        <div class="kpi-card"><div class="num" style="color:#e74c3c;">¥{{ total_revenue }}</div><div class="txt">有效营收</div></div>
+    </div>
+
+    <div class="chart-grid">
+        <div class="chart-panel">
+            <div class="panel-title">📊 分类商品数量（柱状图）</div>
+            <div id="chart1" class="chart-box"></div>
+        </div>
+        <div class="chart-panel">
+            <div class="panel-title">🥧 价格区间分布（饼图）</div>
+            <div id="chart2" class="chart-box"></div>
+        </div>
+        <div class="chart-panel">
+            <div class="panel-title">📈 品牌销量排名（横向柱状图）</div>
+            <div id="chart3" class="chart-box"></div>
+        </div>
+        <div class="chart-panel">
+            <div class="panel-title">📋 订单状态分布（饼图）</div>
+            <div id="chart4" class="chart-box"></div>
+        </div>
+        <div class="chart-panel">
+            <div class="panel-title">💵 月度有效营收趋势（折线图）</div>
+            <div id="chart5" class="chart-box"></div>
+        </div>
+        <div class="chart-panel">
+            <div class="panel-title">🏷️ 各分类营收对比（横向柱状图）</div>
+            <div id="chart6" class="chart-box"></div>
+        </div>
+    </div>
+
+    {% if insights %}
+    <div class="insight-panel">
+        <div class="panel-title" style="margin-bottom:12px;">🤖 AI 经营建议</div>
+        {% for item in insights %}
+        <div class="insight-item {{ item.type }}">
+            <div class="insight-icon"><i class="fas fa-{{ item.icon }}"></i></div>
+            <div class="insight-text">{{ item.text }}</div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="insight-panel">
+        <div class="panel-title">🤖 AI 经营建议</div>
+        <div class="insight-empty"><i class="fas fa-check-circle" style="color:#2ecc71;"></i> 一切正常，暂无特别建议</div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var colors = ['#3498db','#2ecc71','#e74c3c','#f39c12','#9b59b6','#1abc9c','#e67e22','#667eea'];
+
+    function ensureDom(id) {
+        var el = document.getElementById(id);
+        if (!el) return null;
+        var inst = echarts.getInstanceByDom(el);
+        if (inst) inst.dispose();
+        return echarts.init(el);
+    }
+
+    // ═══ 柱状图: 分类商品数量 ═══
+    (function() {
+        var data = {{ category_data|tojson }};
+        if (!data.length) return;
+        var ch = ensureDom('chart1'); if (!ch) return;
+        ch.setOption({
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+            grid: { left: '10%', right: '8%', top: '8%', bottom: '12%' },
+            xAxis: { type: 'category', data: data.map(function(d){return d[0];}),
+                     axisLabel: { color: '#8899aa' }, axisLine: { lineStyle: { color: '#2a3f55' } } },
+            yAxis: { type: 'value', name: '件', axisLabel: { color: '#8899aa' },
+                     splitLine: { lineStyle: { color: '#1e3044', type: 'dashed' } } },
+            series: [{ type: 'bar', barWidth: '45%',
+                       data: data.map(function(d,i){ return { value: d[1],
+                           itemStyle: { color: colors[i], borderRadius: [6,6,0,0] } }; }),
+                       label: { show: true, position: 'top', color: '#bdc3c7', fontSize: 12 } }]
+        });
+    })();
+
+    // ═══ 饼图: 价格区间分布 ═══
+    (function() {
+        var data = {{ price_distribution|tojson }};
+        if (!data.length) return;
+        var ch = ensureDom('chart2'); if (!ch) return;
+        ch.setOption({
+            tooltip: { trigger: 'item', formatter: '{b}: {c} 件 ({d}%)' },
+            legend: { bottom: 0, textStyle: { color: '#8899aa', fontSize: 11 } },
+            series: [{ type: 'pie', radius: ['35%', '60%'], center: ['50%', '43%'],
+                       itemStyle: { borderRadius: 4, borderColor: '#14222e', borderWidth: 2 },
+                       label: { color: '#bdc3c7', fontSize: 10, formatter: '{b}\n{d}%' },
+                       data: data.map(function(d){ return { name: d[0], value: d[1] }; }) }],
+            color: colors
+        });
+    })();
+
+    // ═══ 横向柱状图: 品牌销量 ═══
+    (function() {
+        var data = {{ brand_sales|tojson }};
+        if (!data.length) return;
+        var ch = ensureDom('chart3'); if (!ch) return;
+        ch.setOption({
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' },
+                       formatter: function(p){ return p[0].name + '<br/>销量: ' + p[0].value + ' 件'; } },
+            grid: { left: '22%', right: '12%', top: '6%', bottom: '8%' },
+            xAxis: { type: 'value', name: '销量', axisLabel: { color: '#8899aa' },
+                     splitLine: { lineStyle: { color: '#1e3044', type: 'dashed' } } },
+            yAxis: { type: 'category', data: data.map(function(d){return d[0];}).reverse(),
+                     axisLabel: { color: '#8899aa', fontSize: 12, overflow: 'truncate', width: 100 },
+                     axisLine: { lineStyle: { color: '#2a3f55' } } },
+            series: [{ type: 'bar', barWidth: '45%',
+                       data: data.map(function(d){return d[1];}).reverse().map(function(v,i){
+                           return { value: v, itemStyle: { color: colors[i], borderRadius: [0,6,6,0] } }; }),
+                       label: { show: true, position: 'right', color: '#bdc3c7', fontSize: 12 } }]
+        });
+    })();
+
+    // ═══ 订单状态分布（饼图 - legend 底部）═══
+    (function() {
+        var data = {{ order_status_data|tojson }};
+        if (!data.length) return;
+        var ch = ensureDom('chart4'); if (!ch) return;
+        var labels = {pending:'待审批',approved:'已通过',rejected:'已拒绝',shipped:'已发货',delivered:'已签收'};
+        var sColors = {pending:'#f39c12',approved:'#2ecc71',rejected:'#e74c3c',shipped:'#3498db',delivered:'#9b59b6'};
+        ch.setOption({
+            tooltip: { trigger: 'item', formatter: '{b}: {c} 单 ({d}%)' },
+            legend: { bottom: 0, textStyle: { color: '#8899aa', fontSize: 11 } },
+            series: [{ type: 'pie', radius: ['40%','65%'], center: ['50%','43%'],
+                       itemStyle: { borderRadius: 4, borderColor: '#14222e', borderWidth: 2 },
+                       label: { color: '#bdc3c7', fontSize: 10 },
+                       data: data.map(function(d){ return { name: labels[d[0]]||d[0], value: d[1],
+                           itemStyle: { color: sColors[d[0]]||'#667eea' } }; }) }]
+        });
+    })();
+
+    // ═══ 月度有效营收趋势（折线图）═══
+    (function() {
+        var data = {{ monthly_revenue|tojson }};
+        if (!data.length) return;
+        var ch = ensureDom('chart5'); if (!ch) return;
+        ch.setOption({
+            tooltip: { trigger: 'axis', formatter: function(p){ return p[0].name + '<br/>营收: ¥' + p[0].value; } },
+            grid: { left: '12%', right: '8%', top: '8%', bottom: '12%' },
+            xAxis: { type: 'category', data: data.map(function(d){return d[0];}),
+                     axisLabel: { color: '#8899aa', rotate: 30 }, axisLine: { lineStyle: { color: '#2a3f55' } } },
+            yAxis: { type: 'value', name: '¥', axisLabel: { color: '#8899aa' },
+                     splitLine: { lineStyle: { color: '#1e3044', type: 'dashed' } } },
+            series: [{ type: 'line', data: data.map(function(d){return d[1];}),
+                       smooth: true, symbol: 'circle', symbolSize: 8,
+                       lineStyle: { color: '#2ecc71', width: 3 },
+                       itemStyle: { color: '#2ecc71' },
+                       areaStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[
+                           {offset:0,color:'rgba(46,204,113,0.25)'},{offset:1,color:'rgba(46,204,113,0.02)'}
+                       ]) } }]
+        });
+    })();
+
+    // ═══ 各分类营收对比（横向柱状图 - 内联数据）═══
+    (function() {
+        var data = {{ cat_revenue|tojson }};
+        if (!data.length) return;
+        var ch = ensureDom('chart6'); if (!ch) return;
+        ch.setOption({
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' },
+                       formatter: function(p){ return p[0].name + '<br/>营收: ¥' + p[0].value; } },
+            grid: { left: '22%', right: '12%', top: '6%', bottom: '8%' },
+            xAxis: { type: 'value', name: '¥', axisLabel: { color: '#8899aa' },
+                     splitLine: { lineStyle: { color: '#1e3044', type: 'dashed' } } },
+            yAxis: { type: 'category', data: data.map(function(d){return d[0];}).reverse(),
+                     axisLabel: { color: '#8899aa', fontSize: 12 },
+                     axisLine: { lineStyle: { color: '#2a3f55' } } },
+            series: [{ type: 'bar', barWidth: '45%',
+                       data: data.map(function(d){return d[1];}).reverse().map(function(v,i){
+                           return { value: v, itemStyle: { color: colors[i], borderRadius: [0,6,6,0] } }; }),
+                       label: { show: true, position: 'right', color: '#bdc3c7', fontSize: 11,
+                                formatter: function(p){ return '¥'+p.value; } } }]
+        });
+    })();
+
+    // ─── 响应式 ───
+    window.addEventListener('resize', function() {
+        ['chart1','chart2','chart3','chart4','chart5','chart6'].forEach(function(id){
+            var dom = document.getElementById(id);
+            if (dom) { var inst = echarts.getInstanceByDom(dom); if (inst) inst.resize(); }
+        });
+    });
+})();
+</script>
+{% endblock %}

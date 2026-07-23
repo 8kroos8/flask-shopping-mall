@@ -1,0 +1,302 @@
+{# admin_products.html — 商品管理页模板 ========================================
+  功能: 管理员商品 CRUD (列表 / 创建 / 编辑 / 删除 / 图片上传)
+  路由: GET /dashboard/products  (views/dashboard.py → products_page())
+  继承: {% extends "layout.html" %}
+  关联: views/dashboard.py (全部 /api/products/* 路由)
+#}
+{% extends "layout.html" %}
+{% block title %}商品管理 - 雅居家居后台{% endblock %}
+
+{% block extra_css %}
+<style>
+    .admin-page { margin-top: 80px; padding: 20px 0; }
+    .admin-table { background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+    .admin-table th { background: #f8f9fa; border-top: none; font-size: 13px; color: #666; white-space: nowrap; }
+    .admin-table td { vertical-align: middle; font-size: 13px; }
+    .admin-nav { margin-bottom: 20px; display: flex; gap: 10px; }
+    .admin-nav a { color: #666; padding: 6px 16px; border-radius: 6px; background: #f8f9fa;
+                   border: 1px solid #ddd; font-size: 13px; }
+    .admin-nav a:hover { background: #eee; text-decoration: none; }
+    .admin-nav a.active { background: #e67e22; border-color: #e67e22; color: #fff; }
+    .admin-nav a.logout-btn { background: #c0392b; border-color: #c0392b; color: #fff; margin-left: auto; }
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .section-header h4 { margin: 0; }
+    .product-thumb { width: 60px; height: 60px; object-fit: cover; border-radius: 6px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container admin-page">
+    <div class="admin-nav">
+        <a href="/dashboard">仪表盘</a>
+        <a href="/dashboard/users">用户管理</a>
+        <a href="/dashboard/products" class="active">商品管理</a>
+        <a href="/dashboard/orders">订单管理</a>
+        <a href="/dashboard/logout" class="logout-btn">退出后台</a>
+    </div>
+
+    <div class="section-header">
+        <h4><i class="fas fa-boxes"></i> 商品管理</h4>
+        <button class="btn btn-sm btn-primary" onclick="openCreateModal()">
+            <i class="fas fa-plus"></i> 新增商品
+        </button>
+    </div>
+
+    <div class="admin-table table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>ID</th><th>图片</th><th>名称</th><th>分类</th><th>品牌</th>
+                    <th>价格</th><th>库存</th><th>销量</th><th>推荐</th><th>新品</th><th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="productTableBody">
+                <tr><td colspan="11" class="text-center text-muted">加载中...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 编辑弹窗 -->
+<div class="modal fade" id="productModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="productModalTitle">商品信息</h5>
+                <button type="button" class="close" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editProductId">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-group">
+                            <label>商品名称 <span class="text-danger">*</span></label>
+                            <input type="text" id="editPName" class="form-control" placeholder="商品名称">
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-group">
+                            <label>分类 <span class="text-danger">*</span></label>
+                            <select id="editPCategory" class="form-control">
+                                <option value="">请选择</option>
+                                <option>沙发</option><option>床</option><option>餐桌</option><option>书桌</option>
+                                <option>椅子</option><option>柜子</option><option>灯具</option><option>装饰</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>品牌</label>
+                            <input type="text" id="editPBrand" class="form-control">
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>材质</label>
+                            <input type="text" id="editPMaterial" class="form-control">
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>颜色</label>
+                            <input type="text" id="editPColor" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>风格</label>
+                            <input type="text" id="editPStyle" class="form-control">
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>售价 (¥)</label>
+                            <input type="number" id="editPPrice" class="form-control" step="0.01">
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>原价 (¥)</label>
+                            <input type="number" id="editPOriginalPrice" class="form-control" step="0.01">
+                        </div>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>商品描述</label>
+                    <textarea id="editPDescription" class="form-control" rows="2"></textarea>
+                </div>
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>库存</label>
+                            <input type="number" id="editPStock" class="form-control" min="0">
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>商品图片</label>
+                            <input type="file" id="editPImage" class="form-control-file" accept=".jpg,.jpeg,.png,.gif,.webp">
+                            <small class="text-muted">支持 JPG/PNG/GIF/WEBP，最大 5MB</small>
+                            <div id="currentImage" class="mt-1" style="display:none;">
+                                <img id="currentImagePreview" class="product-thumb">
+                                <small class="text-muted ml-1">当前图片</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-group">
+                            <label>&nbsp;</label>
+                            <div class="custom-control custom-switch">
+                                <input type="checkbox" class="custom-control-input" id="editPFeatured">
+                                <label class="custom-control-label" for="editPFeatured">首页推荐</label>
+                            </div>
+                            <div class="custom-control custom-switch mt-1">
+                                <input type="checkbox" class="custom-control-input" id="editPNew">
+                                <label class="custom-control-label" for="editPNew">新品标签</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div id="productFormMsg" class="alert alert-danger" style="display:none;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="saveProductBtn" onclick="saveProduct()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 删除确认 -->
+<div class="modal fade" id="deleteProductConfirm" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">确认删除</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+            <div class="modal-body">
+                <p>确定要删除商品 <strong id="deleteProductName"></strong> 吗？</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-danger" id="confirmProductDeleteBtn">确认删除</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var productMode = 'create';
+
+function loadProducts(){
+    $.get('/dashboard/api/products', function(res){
+        if(res.code !== 1) return;
+        var rows = res.data.map(function(p){
+            var imgTag = p.image ? '<img src="/static/img/'+p.image+'" class="product-thumb">' : '<span class="text-muted">无</span>';
+            return '<tr>' +
+                '<td>'+p.id+'</td><td>'+imgTag+'</td><td>'+p.name+'</td>' +
+                '<td>'+p.category+'</td><td>'+(p.brand||'-')+'</td><td>¥'+p.price+'</td>' +
+                '<td>'+p.stock+'</td><td>'+p.sales_count+'</td>' +
+                '<td>'+(p.is_featured?'<span class="badge badge-primary">是</span>':'<span class="badge badge-secondary">否</span>')+'</td>' +
+                '<td>'+(p.is_new?'<span class="badge badge-success">是</span>':'<span class="badge badge-secondary">否</span>')+'</td>' +
+                '<td>' +
+                    '<button class="btn btn-sm btn-outline-primary mr-1" onclick="openEditModal('+p.id+')"><i class="fas fa-edit"></i></button>' +
+                    '<button class="btn btn-sm btn-outline-danger" onclick="openProductDeleteConfirm('+p.id+',\''+p.name+'\')"><i class="fas fa-trash"></i></button>' +
+                '</td></tr>';
+        });
+        $('#productTableBody').html(rows.join('') || '<tr><td colspan="11" class="text-center text-muted">暂无商品</td></tr>');
+    });
+}
+
+function openCreateModal(){
+    productMode = 'create';
+    $('#productModalTitle').text('新增商品');
+    $('#editProductId').val('');
+    $('#editPName').val('');
+    $('#editPCategory').val('');
+    $('#editPBrand').val(''); $('#editPMaterial').val(''); $('#editPColor').val('');
+    $('#editPStyle').val(''); $('#editPPrice').val(''); $('#editPOriginalPrice').val('');
+    $('#editPDescription').val(''); $('#editPStock').val('0');
+    $('#editPFeatured').prop('checked', false); $('#editPNew').prop('checked', false);
+    $('#editPImage').val(''); $('#currentImage').hide();
+    $('#productFormMsg').hide();
+    $('#productModal').modal('show');
+}
+
+function openEditModal(id){
+    productMode = 'edit';
+    $.get('/dashboard/api/products', function(res){
+        var p = res.data.find(function(x){ return x.id === id; });
+        if(!p) return;
+        $('#productModalTitle').text('编辑商品 - '+p.name);
+        $('#editProductId').val(p.id);
+        $('#editPName').val(p.name);
+        $('#editPCategory').val(p.category);
+        $('#editPBrand').val(p.brand||''); $('#editPMaterial').val(p.material||'');
+        $('#editPColor').val(p.color||''); $('#editPStyle').val(p.style||'');
+        $('#editPPrice').val(p.price); $('#editPOriginalPrice').val(p.original_price||'');
+        $('#editPDescription').val(p.description||''); $('#editPStock').val(p.stock);
+        $('#editPFeatured').prop('checked', p.is_featured); $('#editPNew').prop('checked', p.is_new);
+        $('#editPImage').val('');
+        if(p.image){
+            $('#currentImagePreview').attr('src', '/static/img/'+p.image);
+            $('#currentImage').show();
+        } else { $('#currentImage').hide(); }
+        $('#productFormMsg').hide();
+        $('#productModal').modal('show');
+    });
+}
+
+function saveProduct(){
+    var id = $('#editProductId').val();
+    var formData = new FormData();
+    var fields = {
+        name: $('#editPName').val().trim(),
+        category: $('#editPCategory').val(),
+        brand: $('#editPBrand').val().trim(),
+        material: $('#editPMaterial').val().trim(),
+        color: $('#editPColor').val().trim(),
+        style: $('#editPStyle').val().trim(),
+        price: $('#editPPrice').val(),
+        original_price: $('#editPOriginalPrice').val(),
+        description: $('#editPDescription').val().trim(),
+        stock: $('#editPStock').val(),
+        is_featured: $('#editPFeatured').is(':checked') ? '1' : '0',
+        is_new: $('#editPNew').is(':checked') ? '1' : '0'
+    };
+    for(var k in fields){ formData.append(k, fields[k]); }
+
+    var fileInput = document.getElementById('editPImage');
+    if(fileInput.files.length > 0){ formData.append('image', fileInput.files[0]); }
+
+    var url = productMode === 'create' ? '/dashboard/api/products/create' : '/dashboard/api/products/'+id;
+    var method = productMode === 'create' ? 'POST' : 'PUT';
+
+    $.ajax({
+        url: url, type: method, data: formData, processData: false, contentType: false,
+        success: function(res){
+            if(res.code === 1){ $('#productModal').modal('hide'); loadProducts(); }
+            else { $('#productFormMsg').text(res.msg).show(); }
+        }
+    });
+}
+
+function openProductDeleteConfirm(id, name){
+    $('#deleteProductName').text(name);
+    $('#confirmProductDeleteBtn').off('click').on('click', function(){
+        $.ajax({ url: '/dashboard/api/products/'+id, type: 'DELETE',
+            success: function(res){
+                if(res.code === 1){ $('#deleteProductConfirm').modal('hide'); loadProducts(); }
+            }
+        });
+    });
+    $('#deleteProductConfirm').modal('show');
+}
+
+$(function(){ loadProducts(); });
+</script>
+{% endblock %}

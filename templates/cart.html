@@ -1,0 +1,93 @@
+{# cart.html — 购物车页模板 ============================================
+  功能: 购物车商品列表 (增减数量 / 移除 / 合计金额)
+  路由: GET /cart  (views/cart.py → view_cart())
+  继承: {% extends "layout.html" %}
+  关联: views/cart.py, main.js
+#}
+{% extends "layout.html" %}
+{% block title %}购物车 - 雅居家居{% endblock %}
+
+{% block content %}
+<div class="container" style="margin-top: 100px; margin-bottom: 50px;">
+    <h2 class="mb-4"><i class="fas fa-shopping-cart"></i> 我的购物车</h2>
+
+    {% if cart_items %}
+    <div class="table-responsive">
+        <table class="table cart-table">
+            <thead>
+                <tr>
+                    <th>商品</th>
+                    <th>单价</th>
+                    <th>数量</th>
+                    <th>小计</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in cart_items %}
+                <tr id="cart-item-{{ item.id }}">
+                    <td>
+                        <div class="d-flex align-items-center">
+                            <div style="width:80px;height:60px;background:#f8f9fa;display:flex;align-items:center;justify-content:center;margin-right:12px;">
+                                <i class="fas fa-couch fa-2x text-muted"></i>
+                            </div>
+                            <div>
+                                <a href="/product/{{ item.product.id }}" class="font-weight-bold">{{ item.product.name }}</a>
+                                <p class="text-muted mb-0 small">{{ item.product.brand }} · {{ item.product.category }}</p>
+                            </div>
+                        </div>
+                    </td>
+                    <td>¥{{ item.product.price }}</td>
+                    <td>
+                        <div class="input-group input-group-sm" style="width:120px;">
+                            <div class="input-group-prepend">
+                                <button class="btn btn-outline-secondary qty-minus" data-id="{{ item.id }}">-</button>
+                            </div>
+                            <input type="number" class="form-control text-center qty-input"
+                                   data-id="{{ item.id }}" value="{{ item.quantity }}" min="1" max="{{ item.product.stock }}">
+                            <div class="input-group-append">
+                                <button class="btn btn-outline-secondary qty-plus" data-id="{{ item.id }}">+</button>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="item-subtotal" data-id="{{ item.id }}">¥{{ (item.product.price * item.quantity)|round(2) }}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-danger remove-item" data-id="{{ item.id }}">
+                            <i class="fas fa-trash"></i> 删除
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="row justify-content-end mt-4">
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body">
+                    <h5>订单汇总</h5>
+                    <hr>
+                    <div class="d-flex justify-content-between">
+                        <span>商品总计：</span>
+                        <span id="cartTotal" class="font-weight-bold" style="font-size:22px; color:#e74c3c;">¥{{ total_price|round(2) }}</span>
+                    </div>
+                    <a href="/checkout" class="btn btn-warning btn-block btn-lg mt-3">
+                        <i class="fas fa-credit-card"></i> 去结算
+                    </a>
+                    <a href="/products" class="btn btn-outline-primary btn-block mt-2">继续购物</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% else %}
+    <div class="text-center py-5">
+        <i class="fas fa-shopping-cart fa-5x text-muted"></i>
+        <h3 class="mt-4 text-muted">购物车是空的</h3>
+        <p class="text-muted">快去挑选心仪的家具吧！</p>
+        <a href="/products" class="btn btn-primary btn-lg mt-2">去逛逛</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
